@@ -1,0 +1,90 @@
+name: sonarqube
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: sonar
+    ports:
+      - 5434:5432
+    volumes:
+      - postgres_sonar_data:/var/lib/postgresql/data
+    networks:
+      - sonar-network
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sonar"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  sonarqube:
+    image: sonarqube:community
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://postgres:5432/sonar
+      SONAR_JDBC_USERNAME: postgres
+      SONAR_JDBC_PASSWORD: postgres
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: true
+    ports:
+      - "9000:9000"
+    volumes:
+      - sonarqube_conf:/opt/sonarqube/conf
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+      - sonarqube_temp:/opt/sonarqube/temp
+    networks:
+      - sonar-network
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9000/api/system/status || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  sonarqube-init:
+    image: curlimages/curl:8.6.0
+    depends_on:
+      sonarqube:
+        condition: service_healthy
+    entrypoint: >
+      sh -c "
+        echo 'Configurando senha do admin para ambiente local, se HTTP 401 ocorrer, ignore';
+        curl -i -u admin:admin -X POST 'http://sonarqube:9000/api/users/change_password?login=admin&previousPassword=admin&password=Sonarqube123@'
+      "
+    networks:
+      - sonar-network
+    restart: on-failure
+
+  sonar-script-insert-token:
+    image: postgres:15-alpine
+    volumes:
+      - ./scripts/insert-token.sql:/scripts/insert-token.sql
+    depends_on:
+      postgres:
+        condition: service_healthy
+      sonarqube:
+        condition: service_healthy
+    command: >
+      sh -c "
+        echo 'Inserindo token padrão no SonarQube';
+        PGPASSWORD=postgres psql -h postgres -U postgres -d sonar -f /scripts/insert-token.sql"
+    networks:
+      - sonar-network
+    restart: on-failure
+
+volumes:
+  sonarqube_conf:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
+  sonarqube_temp:
+  postgres_sonar_data:
+
+networks:
+  sonar-network:
+    name: sonar-network
