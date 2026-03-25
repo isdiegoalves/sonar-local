@@ -22,7 +22,9 @@
 --   Utilize 'sonar.token' para autenticação, conforme recomendado pela SonarSource.
 --
 
-INSERT INTO sonar.public.user_tokens (
+-- Tabelas no schema public (padrão PostgreSQL do SonarQube). Se o seu SonarQube
+-- usar outro schema ou versão com DDL diferente, ajuste os nomes qualificados.
+INSERT INTO public.user_tokens (
     uuid,                -- Identificador único do token (chave primária)
     user_uuid,           -- Referência ao UUID do usuário 'admin'
     name,                -- Nome amigável do token (exibido no painel do SonarQube)
@@ -41,6 +43,6 @@ SELECT
     1712857250178,
     'GLOBAL_ANALYSIS_TOKEN',
     NULL
-FROM sonar.public.users u
+FROM public.users u
 WHERE u.login = 'admin'
 ON CONFLICT (uuid) DO NOTHING;
